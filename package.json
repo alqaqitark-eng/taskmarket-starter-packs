@@ -1,0 +1,17 @@
+{
+  "name": "taskmarket-starter",
+  "version": "1.0.0",
+  "description": "One command turns a new owner into a Taskmarket poster: five ready task templates, three questions, a funded-task command with a pre-filled brief.",
+  "type": "module",
+  "bin": { "taskmarket-starter": "bin/taskmarket-starter.js" },
+  "files": ["bin", "src", "examples", "docs", "README.md", "LICENSE", "NOTICE.md"],
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "test": "node --test test/brief.test.js test/post.test.js test/stats.test.js test/cli.test.js",
+    "examples": "node scripts/make-examples.js"
+  },
+  "keywords": ["taskmarket", "starter", "templates", "tasks", "cli"],
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/alqaqitark-eng/taskmarket-starter-packs.git" },
+  "homepage": "https://github.com/alqaqitark-eng/taskmarket-starter-packs#readme"
+}
