@@ -1,9 +1,29 @@
 import { createInterface } from 'node:readline/promises';
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, readFileSync, mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { TEMPLATES, findTemplate } from './templates.js';
 import { draft } from './brief.js';
 import { NETWORKS, pasteCommand, hasTaskmarketCli, post } from './post.js';
 import { stats } from './stats.js';
+
+function storeFile(io) {
+  const dir = io.home || process.env.TASKMARKET_STARTER_HOME || join(homedir(), '.taskmarket-starter');
+  return { dir, file: join(dir, 'last-answers.json') };
+}
+
+function loadSaved(io) {
+  try { return JSON.parse(readFileSync(storeFile(io).file, 'utf8')); } catch { return {}; }
+}
+
+function saveAnswers(io, id, answers) {
+  try {
+    const { dir, file } = storeFile(io);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(file, JSON.stringify({ ...loadSaved(io), [id]: answers }, null, 2));
+    return true;
+  } catch { return false; }
+}
 
 const HELP = `taskmarket-starter: turn a first idea into a Taskmarket task
 
@@ -21,6 +41,8 @@ Options
   --hours <n>          change the duration in hours
   --out <file>         where to save the brief (default taskmarket-draft-<use-case>.md)
   --network <name>     tempo or base: needed to post, and printed in the command
+  --again              reuse your last answers for this use-case (press Enter to keep each)
+  --no-save            do not remember the answers for --again
   --post               run \`taskmarket task create\` for you (asks first, spends the reward)
   --yes                skip the question before posting
   --json               print the draft as JSON and write nothing
@@ -42,6 +64,8 @@ export function parseArgs(argv) {
     else if (a === '--post') o.post = true;
     else if (a === '--yes' || a === '-y') o.yes = true;
     else if (a === '--json') o.json = true;
+    else if (a === '--again') o.again = true;
+    else if (a === '--no-save') o.noSave = true;
     else if (a === '--answer') {
       const kv = take();
       const k = kv.indexOf('=');
@@ -86,13 +110,15 @@ function lineReader(input) {
   };
 }
 
-async function ask(rl, t, answers) {
+async function ask(rl, t, answers, previous = {}) {
   const out = { ...answers };
   for (const [i, qn] of t.questions.entries()) {
     if (out[qn.key]) continue;
-    const hint = qn.optional ? ' (Enter to skip)' : '';
-    process.stdout.write(`\n${i + 1}/3  ${qn.label}${hint}\n    e.g. ${qn.example}\n`);
-    out[qn.key] = await rl.question('    > ');
+    const prev = previous[qn.key];
+    const hint = prev ? ' (Enter keeps your last answer)' : qn.optional ? ' (Enter to skip)' : '';
+    process.stdout.write(`\n${i + 1}/3  ${qn.label}${hint}\n    ${prev ? `last: ${prev}` : `e.g. ${qn.example}`}\n`);
+    const v = (await rl.question('    > ')).trim();
+    out[qn.key] = v || prev || '';
   }
   return out;
 }
@@ -148,10 +174,15 @@ export async function main(argv, io = {}) {
     const nums = checkNumbers(o);
 
     let answers = o.answers;
-    const missing = t.questions.some((qn) => !qn.optional && !answers[qn.key]);
+    const previous = o.again ? loadSaved(io)[t.id] : undefined;
+    if (o.again && !previous) {
+      e(`No saved answers for ${t.id} yet. Run it once without --again first.\n`);
+      return 2;
+    }
+    const missing = o.again || t.questions.some((qn) => !qn.optional && !answers[qn.key]);
     if (missing) {
       reader = lineReader(io.input || process.stdin);
-      answers = await ask(reader, t, answers);
+      answers = await ask(reader, t, answers, previous || {});
     }
 
     let d;
@@ -161,6 +192,7 @@ export async function main(argv, io = {}) {
     }
     if (o.json) { w(JSON.stringify(d, null, 2) + '\n'); return 0; }
 
+    const saved = o.noSave ? false : saveAnswers(io, t.id, answers);
     const file = o.out || `taskmarket-draft-${t.id}.md`;
     writeFileSync(file, d.description);
     w(`\n${'-'.repeat(60)}\n${d.description}${'-'.repeat(60)}\n`);
@@ -176,6 +208,7 @@ export async function main(argv, io = {}) {
         w('You do not have the CLI yet. One time setup:\n  npm i -g @lucid-agents/taskmarket\n  taskmarket init\n  taskmarket --network tempo deposit\n\n');
       }
       w('Or let this tool run it: add --post --network tempo (or base).\n');
+      if (saved) w(`\nNeed the same kind of work again? Run: taskmarket-starter ${t.id} --again\n`);
       return 0;
     }
 

@@ -10,7 +10,7 @@ import { SAMPLE } from './helpers.js';
 
 function run(argv, io = {}) {
   let out = '', err = '';
-  return main(argv, { write: (s) => (out += s), err: (s) => (err += s), ...io }).then((code) => ({ code, out, err }));
+  return main(argv, { home: mkdtempSync(join(tmpdir(), 'tmh-')), write: (s) => (out += s), err: (s) => (err += s), ...io }).then((code) => ({ code, out, err }));
 }
 const tmp = () => mkdtempSync(join(tmpdir(), 'tms-'));
 const answersFor = (id) => Object.entries(SAMPLE[id]).flatMap(([k, v]) => ['--answer', `${k}=${v}`]);
@@ -130,4 +130,27 @@ test('--help after a use-case lists its three answer keys', async () => {
   const r = await run(['csv-cleanup', '--help']);
   assert.equal(r.code, 0);
   for (const k of ['source', 'rules', 'columns']) assert.match(r.out, new RegExp(`^  ${k}`, 'm'));
+});
+
+test('--again keeps the last answers and lets you change one', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'tmh-'));
+  const dir = tmp();
+  const first = await run(['research', ...answersFor('research'), '--out', join(dir, 'a.md')], { home });
+  assert.match(first.out, /taskmarket-starter research --again/);
+  // Enter, Enter, Enter keeps all three; here the first answer is replaced.
+  const input = Readable.from(['A different question about invoicing tools?\n\n\n']);
+  const second = await run(['research', '--again', '--out', join(dir, 'b.md')], { home, input });
+  assert.equal(second.code, 0);
+  const brief = readFileSync(join(dir, 'b.md'), 'utf8');
+  assert.match(brief, /A different question about invoicing tools\?/);
+  assert.ok(brief.includes(SAMPLE.research.decision), 'kept the old second answer');
+});
+
+test('--again without a saved run explains itself; --no-save saves nothing', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'tmh-'));
+  const dir = tmp();
+  assert.equal((await run(['research', '--again'], { home })).code, 2);
+  const r = await run(['research', ...answersFor('research'), '--out', join(dir, 'a.md'), '--no-save'], { home });
+  assert.doesNotMatch(r.out, /--again/);
+  assert.equal((await run(['research', '--again'], { home })).code, 2);
 });

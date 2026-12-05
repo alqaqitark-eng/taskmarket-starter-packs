@@ -66,6 +66,17 @@ npx github:alqaqitark-eng/taskmarket-starter-packs research --network tempo
 
 prints the exact `taskmarket task create ...` command for your answers.
 
+## The second task
+
+The first task is the hard one. When it is done and you need the same kind of work again:
+
+```sh
+npx github:alqaqitark-eng/taskmarket-starter-packs research --again
+```
+
+It shows your last answer to each question. Press Enter to keep it, or type a new one. The answers are kept in
+`~/.taskmarket-starter/last-answers.json` on your machine only; use `--no-save` to keep nothing.
+
 ## Post from here
 
 ```sh
@@ -85,6 +96,8 @@ It shows the brief, then asks `Post this bounty task and spend 5 OUSD on tempo? 
 --network <name>     tempo or base
 --post               run `taskmarket task create` (asks first)
 --yes                skip the question before posting
+--again              reuse your last answers for this use-case
+--no-save            do not remember the answers
 --json               print the draft as JSON and write nothing
 ```
 
@@ -112,7 +125,7 @@ days. [`docs/MEASURE.md`](docs/MEASURE.md) says exactly what is counted and what
 ## Develop
 
 ```sh
-npm test        # 37 tests, no network needed
+npm test        # 39 tests, no network needed
 npm run examples
 ```
 
